@@ -31,11 +31,12 @@ tar czf "$TOPDIR/SOURCES/transcriber-$VERSION.tar.gz" \
     .
 
 echo "==> rpmbuild -bb…"
-rpmbuild -bb --define "_topdir $TOPDIR" build-aux/rpm/transcriber.spec
+# --nodeps: rustup-installed cargo/rust do not provide the RPM-named packages
+rpmbuild -bb --nodeps --define "_topdir $TOPDIR" build-aux/rpm/transcriber.spec
 
 echo
 echo "RPM built:"
-RPM=$(ls -t "$TOPDIR"/RPMS/*/transcriber-*.rpm | head -1)
+RPM=$(ls -t "$TOPDIR"/RPMS/*/transcriber-[0-9]*.rpm | head -1)
 echo "  $RPM"
 echo
 echo "Install with:"

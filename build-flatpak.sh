@@ -14,8 +14,8 @@ fi
 flatpak run org.flatpak.Builder \
     --user --install --force-clean \
     flatpak-build \
-    build-aux/flatpak/com.ferreira.Transcriber.json
+    build-aux/flatpak/io.github.denzilferreira.Transcriber.json
 
 echo
 echo "Installed. Launch with:"
-echo "  flatpak run com.ferreira.Transcriber"
+echo "  flatpak run io.github.denzilferreira.Transcriber"

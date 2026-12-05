@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.ferreira.Transcriber</id>
+  <id>io.github.denzilferreira.Transcriber</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>Apache-2.0</project_license>
   <name>Transcriber</name>
   <summary>Record meetings and get automatic notes</summary>
   <description>
     <p>
       Transcriber records your microphone and whatever your computer plays
       over PipeWire, transcribes everything through any OpenAI-compatible
-      API, and turns the meeting into Granola-style notes with action items
+      API, and turns the meeting into structured notes with action items
       and decisions.
     </p>
     <ul>
@@ -23,8 +23,8 @@
       desktop notifications with an elapsed timer</li>
     </ul>
   </description>
-  <launchable type="desktop-id">com.ferreira.Transcriber.desktop</launchable>
-  <url type="homepage">https://github.com/ferreira/Transcriber</url>
+  <launchable type="desktop-id">io.github.denzilferreira.Transcriber.desktop</launchable>
+  <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
     <release version="0.1.0" date="2026-11-29" />

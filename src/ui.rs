@@ -1,4 +1,4 @@
-//! GTK 4 / libadwaita UI: a Granola-inspired notes-first layout.
+//! GTK 4 / libadwaita UI: a notes-first layout.
 //!
 //! Sidebar with meeting history + a prominent record button; the main pane is
 //! a document: live transcript while recording, then notes + transcript.
@@ -573,6 +573,17 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     refresh_meetings(&state);
     window.present();
 
+    // Screenshot/demo aid: open Preferences right away.
+    if std::env::var("TRANSCRIBER_AUTOPREFS").is_ok() {
+        println!("[autotest] autoprefs hook armed");
+        let s = state.clone();
+        glib::timeout_add_local(std::time::Duration::from_millis(600), move || {
+            println!("[autotest] opening preferences");
+            open_preferences(&s);
+            glib::ControlFlow::Break
+        });
+    }
+
     if smoke {
         println!("[smoke] window realized: {}", window.is_realized());
         let app = app.clone();
@@ -601,9 +612,17 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         let s = state.clone();
         let app = app.clone();
         let start = std::time::Instant::now();
+        let stay_ms: u64 = std::env::var("TRANSCRIBER_AUTOSTAY_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
-            if s.done.get() || start.elapsed().as_secs() > 120 {
+            if s.done.get() && start.elapsed().as_millis() as u64 > stop_ms + stay_ms + 1500 {
                 println!("[autotest] finished, quitting");
+                app.quit();
+                glib::ControlFlow::Break
+            } else if start.elapsed().as_secs() > 180 {
+                println!("[autotest] timeout, quitting");
                 app.quit();
                 glib::ControlFlow::Break
             } else {
@@ -1057,7 +1076,9 @@ fn open_preferences(state: &State) {
     stt_group.add(&stt_url_row);
     stt_group.add(&stt_model_row);
     stt_group.add(&stt_key_row);
-    let stt_page = adw::PreferencesPage::new();
+    let stt_page = adw::PreferencesPage::builder()
+        .icon_name("audio-input-microphone-symbolic")
+        .build();
     stt_page.add(&stt_group);
     dialog.add(&stt_page);
 
@@ -1113,7 +1134,9 @@ fn open_preferences(state: &State) {
         .margin_bottom(12)
         .build();
     prompt_group.add(&prompt_frame);
-    let chat_page = adw::PreferencesPage::new();
+    let chat_page = adw::PreferencesPage::builder()
+        .icon_name("text-x-generic-symbolic")
+        .build();
     chat_page.add(&chat_group);
     chat_page.add(&prompt_group);
     dialog.add(&chat_page);
@@ -1131,7 +1154,9 @@ fn open_preferences(state: &State) {
         .text(&cfg.notes_dir)
         .build();
     notes_group.add(&notes_dir_row);
-    let notes_page = adw::PreferencesPage::new();
+    let notes_page = adw::PreferencesPage::builder()
+        .icon_name("folder-symbolic")
+        .build();
     notes_page.add(&notes_group);
     dialog.add(&notes_page);
 
@@ -1162,9 +1187,10 @@ fn open_about(state: &State) {
         .application_name("Transcriber")
         .application_icon("audio-input-microphone-symbolic")
         .version(env!("CARGO_PKG_VERSION"))
-        .developer_name("ferreira")
+        .developer_name("Denzil Ferreira")
         .comments("Meeting transcription and notes using PipeWire and any OpenAI-compatible API.")
-        .license_type(gtk::License::MitX11)
+        .website("https://github.com/denzilferreira/Transcriber")
+        .license_type(gtk::License::Apache20)
         .build();
     about.present(Some(&state.widgets.window));
 }

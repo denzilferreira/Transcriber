@@ -3,7 +3,7 @@
 Meeting transcription & notes for Linux. Records **your microphone** and
 **whatever your computer is playing** at the same time (via PipeWire),
 transcribes everything with any **OpenAI-compatible API**, and keeps a
-**live draft of the notes** on screen while the meeting runs — Granola-style.
+**live draft of the notes** on screen while the meeting runs.
 
 ## How it works
 
@@ -74,7 +74,7 @@ Build and install locally:
 
 ```sh
 ./build-flatpak.sh
-flatpak run com.ferreira.Transcriber
+flatpak run io.github.denzilferreira.Transcriber
 ```
 
 The bundle includes `pw-record`/`pw-dump` (PipeWire client tools), and the
@@ -83,7 +83,7 @@ host PipeWire daemon (same mechanism Chromium/VS Code flatpaks use). You can
 sanity-check sandbox audio with:
 
 ```sh
-flatpak run --command=transcriber com.ferreira.Transcriber --capture-test
+flatpak run --command=transcriber io.github.denzilferreira.Transcriber --capture-test
 ```
 
 ## Configuration

@@ -65,7 +65,7 @@ fn main() -> glib::ExitCode {
         std::process::exit(capture_test());
     }
     let app = adw::Application::new(
-        Some("com.ferreira.Transcriber"),
+        Some("io.github.denzilferreira.Transcriber"),
         gio::ApplicationFlags::NON_UNIQUE,
     );
     let smoke = std::env::args().any(|a| a == "--smoke");

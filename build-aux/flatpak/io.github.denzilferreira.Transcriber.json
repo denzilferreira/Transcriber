@@ -1,5 +1,5 @@
 {
-    "app-id": "com.ferreira.Transcriber",
+    "app-id": "io.github.denzilferreira.Transcriber",
     "runtime": "org.gnome.Platform",
     "runtime-version": "50",
     "sdk": "org.gnome.Sdk",
@@ -103,9 +103,9 @@
                 "cp build-aux/vendor-config.toml $CARGO_HOME/config.toml",
                 "cargo build --profile release --locked --offline",
                 "install -Dm755 target/release/transcriber /app/bin/transcriber",
-                "install -Dm644 data/com.ferreira.Transcriber.desktop /app/share/applications/com.ferreira.Transcriber.desktop",
-                "install -Dm644 data/com.ferreira.Transcriber.svg /app/share/icons/hicolor/scalable/apps/com.ferreira.Transcriber.svg",
-                "install -Dm644 data/com.ferreira.Transcriber.metainfo.xml /app/share/metainfo/com.ferreira.Transcriber.metainfo.xml"
+                "install -Dm644 data/io.github.denzilferreira.Transcriber.desktop /app/share/applications/io.github.denzilferreira.Transcriber.desktop",
+                "install -Dm644 data/io.github.denzilferreira.Transcriber.svg /app/share/icons/hicolor/scalable/apps/io.github.denzilferreira.Transcriber.svg",
+                "install -Dm644 data/io.github.denzilferreira.Transcriber.metainfo.xml /app/share/metainfo/io.github.denzilferreira.Transcriber.metainfo.xml"
             ],
             "sources": [
                 {

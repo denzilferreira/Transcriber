@@ -3,7 +3,8 @@ name = "transcriber"
 version = "0.1.0"
 edition = "2021"
 description = "Meeting transcription and notes for Linux: PipeWire capture + OpenAI-compatible API"
-license = "MIT"
+license = "Apache-2.0"
+repository = "https://github.com/denzilferreira/Transcriber"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.9", features = ["v4_10"] }

@@ -1,11 +1,11 @@
-%global app_id com.ferreira.Transcriber
+%global app_id io.github.denzilferreira.Transcriber
 
 Name:           transcriber
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Meeting transcription and notes for PipeWire
-License:        MIT
-URL:            https://github.com/ferreira/transcriber
+License:        Apache-2.0
+URL:            https://github.com/denzilferreira/Transcriber
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cargo
@@ -63,7 +63,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %changelog
-* Sat Dec 05 2026 ferreira <ferreira@localhost> - 0.1.0-1
+* Sat Dec 05 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.1.0-1
 - Live draft notes while recording (no more scrolling transcript)
 - Label-free transcript with echo deduplication; auto-detected devices
 - First RPM package with desktop entry, icon and metainfo
