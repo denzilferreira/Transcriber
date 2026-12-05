@@ -27,6 +27,19 @@
   <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.1.0" date="2026-11-29" />
+    <release version="0.1.0" date="2026-12-05">
+      <description>
+        <p>First release.</p>
+        <ul>
+          <li>Records the microphone and computer audio at the same time over
+          PipeWire, with devices auto-detected</li>
+          <li>Live draft notes that grow on screen while the meeting runs,
+          finalized into structured notes with action items when you stop</li>
+          <li>Works with any OpenAI-compatible API; separate services can be
+          used for transcription and summarization</li>
+          <li>Notes and transcripts saved as Markdown, browsable in-app</li>
+        </ul>
+      </description>
+    </release>
   </releases>
 </component>

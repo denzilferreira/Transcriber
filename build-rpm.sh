@@ -36,7 +36,7 @@ rpmbuild -bb --nodeps --define "_topdir $TOPDIR" build-aux/rpm/transcriber.spec
 
 echo
 echo "RPM built:"
-RPM=$(ls -t "$TOPDIR"/RPMS/*/transcriber-[0-9]*.rpm | head -1)
+RPM=$(ls -t "$TOPDIR"/RPMS/*/[Tt]ranscriber-[0-9]*.rpm | head -1)
 echo "  $RPM"
 echo
 echo "Install with:"

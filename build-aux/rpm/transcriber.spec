@@ -1,12 +1,12 @@
 %global app_id io.github.denzilferreira.Transcriber
 
-Name:           transcriber
+Name:           Transcriber
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Meeting transcription and notes for PipeWire
 License:        Apache-2.0
 URL:            https://github.com/denzilferreira/Transcriber
-Source0:        %{name}-%{version}.tar.gz
+Source0:        transcriber-%{version}.tar.gz
 
 BuildRequires:  cargo
 BuildRequires:  rust
@@ -27,7 +27,7 @@ keeps a live draft of the meeting notes on screen that grows as the
 meeting proceeds. Notes and transcript are stored as Markdown.
 
 %prep
-%setup -q -n %{name}-%{version}
+%setup -q -n transcriber-%{version}
 
 %build
 # Build against the vendored crates so no network is required.
@@ -38,12 +38,12 @@ cat > "$CARGO_HOME/config.toml" <<EOF
 replace-with = "vendored-sources"
 
 [source.vendored-sources]
-directory = "%{_builddir}/%{name}-%{version}/vendor"
+directory = "%{_builddir}/transcriber-%{version}/vendor"
 EOF
 cargo build --release --offline --locked %{?_smp_mflags}
 
 %install
-install -Dm755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
+install -Dm755 target/release/transcriber %{buildroot}%{_bindir}/transcriber
 install -Dm644 data/%{app_id}.desktop \
     %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 install -Dm644 data/%{app_id}.svg \
@@ -57,7 +57,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %files
 %license LICENSE
 %doc README.md
-%{_bindir}/%{name}
+%{_bindir}/transcriber
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
