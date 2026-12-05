@@ -30,6 +30,16 @@ pub const DRAFT_SYSTEM: &str = concat!(
     "or decisions. Output only the notes, nothing else."
 );
 
+/// System prompt used when the user asks the model to rewrite existing notes.
+pub const AI_EDIT_SYSTEM: &str = concat!(
+    "You edit meeting notes in Markdown. You receive the current notes and an ",
+    "instruction. Apply the instruction as faithfully as possible and output ",
+    "the complete updated notes in Markdown, in the same language as the notes. ",
+    "Keep everything the instruction does not ask you to change. Be factual: ",
+    "never invent names, numbers or decisions. Output only the notes, nothing ",
+    "else."
+);
+
 pub struct Client {
     base_url: String,
     api_key: String,

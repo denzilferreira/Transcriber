@@ -5,7 +5,8 @@
 
 use crate::config::{self, Config};
 use crate::indicator;
-use crate::llm::{self, Client};
+use crate::llm::{self, Client, AI_EDIT_SYSTEM};
+use crate::pdf;
 use crate::md::md_to_pango;
 use crate::notify::Notifier;
 use crate::pipewire::{self, Chunk, Recorder};
@@ -42,6 +43,10 @@ enum UiEvent {
         meeting: Box<Meeting>,
         error: Option<String>,
     },
+    NotesRewritten {
+        start_ts: f64,
+        result: Result<String, String>,
+    },
 }
 
 /// How often the summarizer rewrites the live draft while recording.
@@ -62,6 +67,15 @@ struct Widgets {
     live_scroller: gtk::ScrolledWindow,
     live_banner: adw::Banner,
     doc_scroller: gtk::ScrolledWindow,
+    doc_content: gtk::Stack,
+    doc_edit_view: gtk::TextView,
+    doc_edit_bar: gtk::CenterBox,
+    doc_edit_btn: gtk::Button,
+    doc_ai_btn: gtk::Button,
+    doc_more_btn: gtk::MenuButton,
+    doc_title: gtk::Label,
+    doc_body_title: gtk::Label,
+    split: adw::OverlaySplitView,
     mic_level: gtk::LevelBar,
     sys_level: gtk::LevelBar,
 }
@@ -88,6 +102,7 @@ struct State {
     draft_busy: Rc<Cell<bool>>,
     drafted_len: Rc<Cell<usize>>,
     last_draft: Rc<Cell<i64>>,
+    ai_busy: Rc<Cell<bool>>,
     segs: Arc<Mutex<Vec<Segment>>>,
     indicator: Option<Rc<indicator::IndicatorHandle>>,
 }
@@ -161,6 +176,18 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         .default_width(1180)
         .default_height(760)
         .build();
+    // windows holding breakpoints lose their natural minimum size (libadwaita);
+    // 360x400 is the HIG phone minimum
+    window.set_size_request(360, 400);
+    if let Some(size) = std::env::var("TRANSCRIBER_WINDOW_SIZE").ok() {
+        // test hook: force a window size, e.g. "420x850" for the mobile layout
+        if let Some((w, h)) = size.split_once('x') {
+            if let (Ok(w), Ok(h)) = (w.parse::<i32>(), h.parse::<i32>()) {
+                window.set_default_size(w, h);
+                window.set_size_request(w, h.min(400));
+            }
+        }
+    }
 
     // ---- sidebar widgets
     let search = gtk::SearchEntry::builder()
@@ -211,6 +238,11 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     levels_box.append(&mic_level);
     levels_box.append(&css_label("sys", &["caption", "dim-label"]));
     levels_box.append(&sys_level);
+    let live_sidebar_btn = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text("Meetings")
+        .build();
+    live_header.pack_start(&live_sidebar_btn);
     live_header.pack_start(&levels_box);
 
     let stop_btn = gtk::Button::builder()
@@ -256,25 +288,102 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     // saved-meeting document page
     let doc_toolbar = adw::ToolbarView::new();
     let doc_header = gtk::HeaderBar::new();
-    let doc_delete_btn = gtk::Button::builder()
-        .icon_name("user-trash-symbolic")
-        .tooltip_text("Delete meeting")
-        .css_classes(["destructive-action"])
+    let doc_sidebar_btn = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text("Meetings")
         .build();
-    let doc_open_btn = gtk::Button::builder()
-        .icon_name("folder-open-symbolic")
-        .tooltip_text("Open folder")
+    let doc_title = gtk::Label::new(None);
+    doc_title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    doc_title.add_css_class("title");
+    doc_header.set_title_widget(Some(&doc_title));
+    // On narrow screens the header has no room for a title; the document body
+    // shows it instead (GNOME mobile HIG).
+    let doc_body_title = gtk::Label::new(None);
+    doc_body_title.set_xalign(0.0);
+    doc_body_title.set_wrap(true);
+    doc_body_title.add_css_class("title-1");
+    doc_body_title.set_visible(false);
+    let doc_ai_btn = gtk::Button::builder()
+        .icon_name("system-run-symbolic")
+        .tooltip_text("Update notes with AI")
         .build();
-    let doc_copy_btn = gtk::Button::builder()
-        .icon_name("edit-copy-symbolic")
-        .tooltip_text("Copy transcript")
+    let doc_edit_btn = gtk::Button::builder()
+        .icon_name("document-edit-symbolic")
+        .tooltip_text("Edit notes")
         .build();
-    doc_header.pack_end(&doc_delete_btn);
-    doc_header.pack_end(&doc_open_btn);
-    doc_header.pack_end(&doc_copy_btn);
+    // Secondary actions live in an overflow menu (GNOME mobile HIG: keep the
+    // header minimal, use labeled rows for touch).
+    let mk_more_item = |icon: &str, label: &str, destructive: bool| {
+        let b = gtk::Button::builder()
+            .icon_name(icon)
+            .label(label)
+            .halign(gtk::Align::Fill)
+            .css_classes(["flat"])
+            .build();
+        if destructive {
+            b.add_css_class("destructive-action");
+        }
+        b.child()
+            .and_downcast::<gtk::Box>()
+            .map(|box_| box_.set_spacing(10));
+        b
+    };
+    let more_pdf_btn = mk_more_item("document-send-symbolic", "Export as PDF", false);
+    let more_copy_btn = mk_more_item("edit-copy-symbolic", "Copy transcript", false);
+    let more_open_btn = mk_more_item("folder-open-symbolic", "Open folder", false);
+    let more_delete_btn = mk_more_item("user-trash-symbolic", "Delete meeting", true);
+    let more_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["menu"])
+        .build();
+    for b in [&more_pdf_btn, &more_copy_btn, &more_open_btn, &more_delete_btn] {
+        let row = gtk::ListBoxRow::builder().child(b).build();
+        row.add_css_class("flat");
+        more_list.append(&row);
+    }
+    let more_pop = gtk::Popover::builder().child(&more_list).build();
+    let doc_more_btn = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .popover(&more_pop)
+        .build();
+    doc_header.pack_start(&doc_sidebar_btn);
+    doc_header.pack_end(&doc_more_btn);
+    doc_header.pack_end(&doc_ai_btn);
+    doc_header.pack_end(&doc_edit_btn);
     doc_toolbar.add_top_bar(&doc_header);
     let doc_scroller = gtk::ScrolledWindow::builder().vexpand(true).build();
-    doc_toolbar.set_content(Some(&doc_scroller));
+    let doc_edit_view = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .left_margin(18)
+        .right_margin(18)
+        .top_margin(16)
+        .bottom_margin(16)
+        .monospace(true)
+        .build();
+    let doc_edit_scroller = gtk::ScrolledWindow::builder()
+        .child(&doc_edit_view)
+        .vexpand(true)
+        .build();
+    let doc_content = gtk::Stack::new();
+    doc_content.add_named(&doc_scroller, Some("view"));
+    doc_content.add_named(&doc_edit_scroller, Some("edit"));
+    doc_toolbar.set_content(Some(&doc_content));
+    // editor actions (bottom bar, thumb-friendly for touch devices)
+    let doc_edit_cancel = gtk::Button::builder().label("Cancel").build();
+    let doc_edit_save = gtk::Button::builder()
+        .label("Save")
+        .css_classes(["suggested-action", "pill"])
+        .margin_top(6)
+        .margin_bottom(6)
+        .build();
+    let doc_edit_bar = gtk::CenterBox::builder()
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    doc_edit_bar.set_start_widget(Some(&doc_edit_cancel));
+    doc_edit_bar.set_end_widget(Some(&doc_edit_save));
+    doc_toolbar.add_bottom_bar(&doc_edit_bar);
+    doc_edit_bar.set_visible(false);
 
     // empty state page
     let big_btn = gtk::Button::builder()
@@ -291,18 +400,79 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         )
         .child(&big_btn)
         .build();
+    let empty_toolbar = adw::ToolbarView::new();
+    let empty_header = gtk::HeaderBar::new();
+    let empty_sidebar_btn = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text("Meetings")
+        .build();
+    let empty_title = gtk::Label::new(Some("Transcriber"));
+    empty_title.add_css_class("title");
+    empty_header.set_title_widget(Some(&empty_title));
+    empty_header.pack_start(&empty_sidebar_btn);
+    let empty_menu = gio::Menu::new();
+    empty_menu.append(Some("Preferences"), Some("win.preferences"));
+    empty_menu.append(Some("About Transcriber"), Some("win.about"));
+    let empty_menu_btn = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&empty_menu)
+        .build();
+    empty_header.pack_end(&empty_menu_btn);
+    empty_toolbar.add_top_bar(&empty_header);
+    empty_toolbar.set_content(Some(&status_page));
 
-    stack.add_named(&status_page, Some("empty"));
+    stack.add_named(&empty_toolbar, Some("empty"));
     stack.add_named(&live_toolbar, Some("live"));
     stack.add_named(&doc_toolbar, Some("doc"));
     stack.set_visible_child_name("empty");
 
     // ---- assemble split view
-    let sidebar = build_sidebar(&search, &meeting_list, &record_btn);
+    let (sidebar, sidebar_close_btn) = build_sidebar(&search, &meeting_list, &record_btn);
     let split = adw::OverlaySplitView::builder()
         .sidebar(&sidebar)
         .content(&stack)
         .build();
+    sidebar_close_btn.connect_clicked({
+        let split = split.clone();
+        move |_| split.set_collapsed(true)
+    });
+    // Mobile / narrow windows: the meeting list becomes an overlay drawer
+    // opened with the sidebar buttons in the content headers.
+    let bp_narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        599.0,
+        adw::LengthUnit::Px,
+    ));
+    bp_narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    bp_narrow.add_setter(&sidebar_close_btn, "visible", Some(&true.to_value()));
+    bp_narrow.add_setter(&doc_body_title, "visible", Some(&true.to_value()));
+    // audio level meters are the first thing to go on a small screen
+    bp_narrow.add_setter(&levels_box, "visible", Some(&false.to_value()));
+    window.add_breakpoint(bp_narrow);
+    // the header title and the in-body title are mutually exclusive
+    doc_body_title
+        .bind_property("visible", &doc_title, "visible")
+        .sync_create()
+        .transform_to(|_, v: &glib::Value| Some((!v.get::<bool>().unwrap_or(false)).to_value()))
+        .build();
+    for btn in [&live_sidebar_btn, &doc_sidebar_btn, &empty_sidebar_btn] {
+        split
+            .bind_property("collapsed", btn, "visible")
+            .sync_create()
+            .build();
+        // button is "active" while the drawer is shown, i.e. not collapsed
+        split
+            .bind_property("collapsed", btn, "active")
+            .bidirectional()
+            .sync_create()
+            .transform_from(|_: &glib::Binding, v: &glib::Value| {
+                Some((!v.get::<bool>().unwrap_or(false)).to_value())
+            })
+            .transform_to(|_: &glib::Binding, v: &glib::Value| {
+                Some((!v.get::<bool>().unwrap_or(false)).to_value())
+            })
+            .build();
+    }
     let toast_overlay = adw::ToastOverlay::new();
     toast_overlay.set_child(Some(&split));
     window.set_content(Some(&toast_overlay));
@@ -325,6 +495,15 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
             live_scroller,
             live_banner,
             doc_scroller,
+            doc_content,
+            doc_edit_view,
+            doc_edit_bar,
+            doc_edit_btn,
+            doc_ai_btn,
+            doc_more_btn,
+            doc_title,
+            doc_body_title,
+            split: split.clone(),
             mic_level,
             sys_level,
         },
@@ -346,6 +525,7 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         draft_busy: Rc::new(Cell::new(false)),
         drafted_len: Rc::new(Cell::new(0)),
         last_draft: Rc::new(Cell::new(0)),
+        ai_busy: Rc::new(Cell::new(false)),
         segs: Arc::new(Mutex::new(Vec::new())),
         indicator: None,
     };
@@ -402,6 +582,9 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
                     UiEvent::Finished { meeting, error } => {
                         recording_finished(&state, *meeting, error)
                     }
+                    UiEvent::NotesRewritten { start_ts, result } => {
+                        apply_ai_rewrite(&state, start_ts, result)
+                    }
                 }
             }
             glib::ControlFlow::Continue
@@ -425,23 +608,29 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         let list = state.widgets.meeting_list.clone();
         move |_| list.invalidate_filter()
     });
-    state.widgets.meeting_list.connect_row_activated(glib::clone!(#[strong] state, move |_list, row| {
-        if state.recording.get() {
-            toast(&state, "Stop the current recording first.");
-            return;
-        }
-        if let Some(ts) = row_f64(row, "ts") {
-            let meeting = state
-                .meetings
-                .borrow()
-                .iter()
-                .find(|m| (m.start_ts - ts).abs() < 0.5)
-                .cloned();
-            if let Some(m) = meeting {
-                show_document(&state, m);
+    state.widgets.meeting_list.connect_row_selected(
+        glib::clone!(#[strong] state, move |list, row| {
+            let Some(row) = row else { return };
+            if state.recording.get() {
+                toast(&state, "Stop the current recording first.");
+                list.unselect_row(row);
+                return;
             }
-        }
-    }));
+            if let Some(ts) = row_f64(row, "ts") {
+                let meeting = state
+                    .meetings
+                    .borrow()
+                    .iter()
+                    .find(|m| (m.start_ts - ts).abs() < 0.5)
+                    .cloned();
+                if let Some(m) = meeting {
+                    show_document(&state, m);
+                    // mobile: picking a meeting closes the drawer (HIG)
+                    state.widgets.split.set_collapsed(true);
+                }
+            }
+        }),
+    );
     state.widgets.meeting_list.set_filter_func(glib::clone!(#[strong] state, move |row| {
         let q = state.widgets.search.text().to_lowercase();
         let q = q.trim().to_string();
@@ -463,7 +652,9 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         }
     }));
 
-    doc_copy_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+    let pop = more_pop.clone();
+    more_copy_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+        pop.popdown();
         let Some(m) = state.doc_meeting.borrow().clone() else { return };
         let text = if !m.segments.is_empty() {
             m.transcript_text()
@@ -473,7 +664,9 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         state.widgets.window.clipboard().set_text(&text);
         toast(&state, "Copied to clipboard.");
     }));
-    doc_open_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+    let pop = more_pop.clone();
+    more_open_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+        pop.popdown();
         let Some(Some(folder)) = state.doc_meeting.borrow().as_ref().map(|m| m.folder.clone())
         else {
             return;
@@ -481,7 +674,9 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
         launcher.launch(Some(&state.widgets.window), gio::Cancellable::NONE, |_res| {});
     }));
-    doc_delete_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+    let pop = more_pop.clone();
+    more_delete_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+        pop.popdown();
         let Some(m) = state.doc_meeting.borrow().clone() else { return };
         let dialog = adw::MessageDialog::builder()
             .transient_for(&state.widgets.window)
@@ -504,6 +699,130 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
             }),
         );
         dialog.present();
+    }));
+
+    // ---- notes: manual editing
+    let set_doc_actions_sensitive = |state: &State, on: bool| {
+        state.widgets.doc_edit_btn.set_sensitive(on);
+        state.widgets.doc_ai_btn.set_sensitive(on);
+        state.widgets.doc_more_btn.set_sensitive(on);
+    };
+    state
+        .widgets
+        .doc_edit_btn
+        .connect_clicked(glib::clone!(#[strong] state, move |_| {
+        let Some(m) = state.doc_meeting.borrow().clone() else { return };
+        state.widgets.doc_edit_view.buffer().set_text(&m.notes);
+        state.widgets.doc_content.set_visible_child_name("edit");
+        state.widgets.doc_edit_bar.set_visible(true);
+        set_doc_actions_sensitive(&state, false);
+    }));
+    doc_edit_cancel.connect_clicked(glib::clone!(#[strong] state, move |_| {
+        state.widgets.doc_content.set_visible_child_name("view");
+        state.widgets.doc_edit_bar.set_visible(false);
+        set_doc_actions_sensitive(&state, true);
+    }));
+    doc_edit_save.connect_clicked(glib::clone!(#[strong] state, move |_| {
+        let Some(m) = state.doc_meeting.borrow().clone() else { return };
+        let buf = state.widgets.doc_edit_view.buffer();
+        let (s, e) = buf.bounds();
+        let text = buf.text(&s, &e, false).to_string();
+        save_notes(&state, m, text);
+        state.widgets.doc_content.set_visible_child_name("view");
+        state.widgets.doc_edit_bar.set_visible(false);
+        set_doc_actions_sensitive(&state, true);
+        toast(&state, "Notes saved.");
+    }));
+
+    // ---- notes: AI rewrite
+    state
+        .widgets
+        .doc_ai_btn
+        .connect_clicked(glib::clone!(#[strong] state, move |_| {
+        if state.ai_busy.get() {
+            toast(&state, "An AI update is already running.");
+            return;
+        }
+        let Some(m) = state.doc_meeting.borrow().clone() else { return };
+        let dialog = adw::MessageDialog::builder()
+            .transient_for(&state.widgets.window)
+            .modal(true)
+            .heading("Update notes with AI")
+            .body("Describe the change — the model rewrites the whole document.")
+            .build();
+        let entry = adw::EntryRow::builder().title("Instruction").build();
+        dialog.set_extra_child(Some(&entry));
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("update", "Update");
+        dialog.set_response_appearance("update", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("update"));
+        dialog.set_close_response("cancel");
+        entry.connect_entry_activated({
+            let dialog = dialog.clone();
+            move |_| dialog.response("update")
+        });
+        let start_ts = m.start_ts;
+        let notes = m.notes.clone();
+        let state2 = state.clone();
+        dialog.connect_response(None, move |d: &adw::MessageDialog, resp| {
+            if resp != "update" {
+                return;
+            }
+            let instruction = d
+                .extra_child()
+                .and_then(|c| c.downcast::<adw::EntryRow>().ok())
+                .map(|e| e.text().trim().to_string())
+                .unwrap_or_default();
+            if instruction.is_empty() {
+                return;
+            }
+            let cfg = state2.config.borrow().clone();
+            let client = Client::new(&cfg.chat_base(), &cfg.chat_key());
+            let model = cfg.chat_model.clone();
+            let prompt = format!(
+                "Current notes:\n\n{notes}\n\nInstruction: {instruction}"
+            );
+            state2.ai_busy.set(true);
+            state2.widgets.doc_ai_btn.set_sensitive(false);
+            toast(&state2, "Asking the model…");
+            let ui_tx = state2.ui_tx.clone();
+            std::thread::spawn(move || {
+                let result = client.chat(AI_EDIT_SYSTEM, &prompt, &model);
+                let _ = ui_tx.send(UiEvent::NotesRewritten { start_ts, result });
+            });
+        });
+        dialog.present();
+    }));
+
+    // ---- notes: PDF export
+    let pop = more_pop.clone();
+    more_pdf_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
+        pop.popdown();
+        let Some(m) = state.doc_meeting.borrow().clone() else { return };
+        if m.notes.is_empty() {
+            toast(&state, "There are no notes to export.");
+            return;
+        }
+        let chooser = gtk::FileDialog::builder()
+            .title("Export notes as PDF")
+            .initial_name(format!("{}.pdf", pdf::sanitize_filename(&m.display_title())))
+            .build();
+        let notes = m.notes.clone();
+        chooser.save(Some(&state.widgets.window), None::<&gio::Cancellable>, {
+            let state = state.clone();
+            move |res| match res {
+                Ok(file) => {
+                    let path = file
+                        .path()
+                        .unwrap_or_else(|| std::path::PathBuf::from("meeting-notes.pdf"));
+                    match pdf::notes_to_pdf(&notes, &path) {
+                        Ok(()) => toast(&state, &format!("Exported {}", path.display())),
+                        Err(e) => toast(&state, &format!("PDF export failed: {e}")),
+                    }
+                }
+                Err(_) => {} // user cancelled
+            }
+        });
     }));
 
     // ---- window actions
@@ -630,6 +949,41 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
             .unwrap_or(0);
         glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
             if s.done.get() && start.elapsed().as_millis() as u64 > stop_ms + stay_ms + 1500 {
+                if std::env::var("TRANSCRIBER_AUTOTEST_DOC").is_ok() {
+                    println!(
+                        "[autotest] record_btn sensitive after finish: {}",
+                        s.widgets.record_btn.is_sensitive()
+                    );
+                    let m = { s.doc_meeting.borrow().clone() };
+                    if let Some(m) = m {
+                        let ts = m.start_ts;
+                        save_notes(&s, m, format!("{}\n\nEdited by autotest", "body"));
+                        println!(
+                            "[autotest] save_notes ok: {}",
+                            s.doc_meeting
+                                .borrow()
+                                .as_ref()
+                                .map(|m| m.notes.contains("Edited by autotest"))
+                                .unwrap_or(false)
+                        );
+                        apply_ai_rewrite(&s, ts, Ok("# AI Title\n\nRewritten by autotest".into()));
+                        println!(
+                            "[autotest] ai_apply ok: {}",
+                            s.doc_meeting
+                                .borrow()
+                                .as_ref()
+                                .map(|m| m.notes.contains("Rewritten by autotest")
+                                    && m.title == "AI Title")
+                                .unwrap_or(false)
+                        );
+                        let pdf = std::env::temp_dir().join("autotest-export.pdf");
+                        let r = pdf::notes_to_pdf("## Export check\n\n- works", &pdf);
+                        println!("[autotest] pdf export ok: {}", r.is_ok());
+                        let _ = std::fs::remove_file(&pdf);
+                    } else {
+                        println!("[autotest] no doc open!");
+                    }
+                }
                 println!("[autotest] finished, quitting");
                 app.quit();
                 glib::ControlFlow::Break
@@ -650,9 +1004,18 @@ fn build_sidebar(
     search: &gtk::SearchEntry,
     meeting_list: &gtk::ListBox,
     record_btn: &gtk::Button,
-) -> gtk::Box {
+) -> (gtk::Box, gtk::Button) {
     let toolbar = adw::ToolbarView::new();
     let header = gtk::HeaderBar::new();
+    // In drawer mode the content header (and its toggle) is covered by the
+    // sidebar, so the sidebar needs its own close button. The narrow
+    // breakpoint reveals it and wires it to collapse the split view.
+    let close_btn = gtk::Button::builder()
+        .icon_name("pan-start-symbolic")
+        .tooltip_text("Close")
+        .build();
+    close_btn.set_visible(false);
+    header.pack_start(&close_btn);
     let title = gtk::Label::new(Some("Transcriber"));
     title.add_css_class("title");
     header.set_title_widget(Some(&title));
@@ -685,7 +1048,7 @@ fn build_sidebar(
     wrapper.add_css_class("sidebar");
     wrapper.set_size_request(280, -1);
     wrapper.append(&toolbar);
-    wrapper
+    (wrapper, close_btn)
 }
 
 fn refresh_meetings(state: &State) {
@@ -720,6 +1083,15 @@ fn refresh_meetings(state: &State) {
 }
 
 fn show_document(state: &State, meeting: Meeting) {
+    // always open in view mode with the action buttons live
+    state.widgets.doc_content.set_visible_child_name("view");
+    state.widgets.doc_edit_bar.set_visible(false);
+    state.widgets.doc_edit_btn.set_sensitive(true);
+    state.widgets.doc_more_btn.set_sensitive(true);
+    if !state.ai_busy.get() {
+        state.widgets.doc_ai_btn.set_sensitive(true);
+    }
+    state.widgets.doc_title.set_text(&meeting.display_title());
     let clamp = adw::Clamp::builder()
         .maximum_size(760)
         .tightening_threshold(640)
@@ -728,11 +1100,8 @@ fn show_document(state: &State, meeting: Meeting) {
         .build();
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 10);
 
-    let title = gtk::Label::new(Some(&meeting.display_title()));
-    title.set_xalign(0.0);
-    title.set_wrap(true);
-    title.add_css_class("doc-title");
-    box_.append(&title);
+    state.widgets.doc_body_title.set_text(&meeting.display_title());
+    box_.append(&state.widgets.doc_body_title);
 
     let mut meta_bits = vec![meeting.subtitle()];
     if !meeting.stt_model.is_empty() {
@@ -744,6 +1113,11 @@ fn show_document(state: &State, meeting: Meeting) {
     box_.append(&meta);
 
     if !meeting.notes.is_empty() {
+        // the header bar already shows the title; drop the duplicated H1
+        let body = match meeting.notes.split_once('\n') {
+            Some((first, rest)) if first.starts_with("# ") => rest,
+            _ => &meeting.notes,
+        };
         let notes = gtk::Label::builder()
             .xalign(0.0)
             .use_markup(true)
@@ -751,7 +1125,7 @@ fn show_document(state: &State, meeting: Meeting) {
             .selectable(true)
             .margin_top(10)
             .build();
-        let _ = notes.set_markup(&md_to_pango(&meeting.notes));
+        let _ = notes.set_markup(&md_to_pango(body));
         box_.append(&notes);
     } else if !meeting.segments.is_empty() {
         box_.append(&css_label(
@@ -766,6 +1140,65 @@ fn show_document(state: &State, meeting: Meeting) {
     state.widgets.doc_scroller.set_child(Some(&clamp));
     *state.doc_meeting.borrow_mut() = Some(meeting);
     state.widgets.stack.set_visible_child_name("doc");
+}
+
+/// Persist edited notes for a meeting and re-render the document page.
+fn save_notes(state: &State, mut meeting: Meeting, notes: String) {
+    meeting.notes = notes;
+    meeting.title = session::extract_title(&meeting.notes);
+    let cfg = state.config.borrow().clone();
+    meeting.save(&cfg);
+    {
+        let mut meetings = state.meetings.borrow_mut();
+        if let Some(pos) = meetings.iter().position(|m| m.start_ts == meeting.start_ts) {
+            meetings[pos] = meeting.clone();
+        } else {
+            meetings.push(meeting.clone());
+            meetings.sort_by(|a, b| b.start_ts.total_cmp(&a.start_ts));
+        }
+    }
+    refresh_meetings(state);
+    show_document(state, meeting);
+}
+
+/// Apply the result of an "update notes with AI" request.
+fn apply_ai_rewrite(state: &State, start_ts: f64, result: Result<String, String>) {
+    state.ai_busy.set(false);
+    match result {
+        Ok(mut text) => {
+            // strip accidental code fences around the document
+            let trimmed = text.trim();
+            if let Some(rest) = trimmed.strip_prefix("```markdown") {
+                text = rest.to_string();
+            } else if let Some(rest) = trimmed.strip_prefix("```") {
+                text = rest.to_string();
+            }
+            if let Some(pos) = text.rfind("```") {
+                text.truncate(pos);
+            }
+            let text = text.trim().to_string();
+            if text.is_empty() {
+                toast(state, "The model returned an empty document.");
+                state.widgets.doc_ai_btn.set_sensitive(true);
+                return;
+            }
+            let Some(meeting) = state
+                .doc_meeting
+                .borrow()
+                .clone()
+                .filter(|m| m.start_ts == start_ts)
+            else {
+                return;
+            };
+            save_notes(state, meeting, text);
+            toast(state, "Notes updated.");
+        }
+        Err(e) => {
+            let msg = format!("AI update failed: {}", e.chars().take(140).collect::<String>());
+            toast(state, &msg);
+            state.widgets.doc_ai_btn.set_sensitive(true);
+        }
+    }
 }
 
 fn add_segment(state: &State, _seg: Segment) {
@@ -1058,6 +1491,7 @@ fn recording_finished(state: &State, meeting: Meeting, error: Option<String>) {
     refresh_meetings(&state);
     show_document(state, meeting);
     state.widgets.stop_btn.set_sensitive(true);
+    state.widgets.record_btn.set_sensitive(true);
     state.done.set(true);
 }
 

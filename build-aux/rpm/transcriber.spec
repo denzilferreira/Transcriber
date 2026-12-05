@@ -1,7 +1,7 @@
 %global app_id io.github.denzilferreira.Transcriber
 
 Name:           Transcriber
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Meeting transcription and notes for PipeWire
 License:        Apache-2.0
@@ -14,6 +14,8 @@ BuildRequires:  gcc
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
+BuildRequires:  pango-devel
+BuildRequires:  cairo-devel
 BuildRequires:  desktop-file-utils
 
 Requires:       pipewire
@@ -63,6 +65,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %changelog
+* Sun Dec 06 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.3.0-1
+- Fix: recording a second meeting after finishing one
+- Notes are editable, with an "update with AI" instruction dialog
+- Export notes as PDF (A4, paginated)
+- Adaptive layout for small windows and GNOME Mobile
+
 * Sat Dec 05 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.2.0-1
 - GNOME top-bar indicator: start/stop meetings and watch elapsed time
 - Preferences: folder picker for the notes directory

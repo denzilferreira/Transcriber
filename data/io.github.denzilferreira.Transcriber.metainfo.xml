@@ -27,6 +27,18 @@
   <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release type="stable" version="0.3.0" date="2026-12-06">
+      <description>
+        <ul>
+          <li>Fixed: you can start a new meeting right after finishing one</li>
+          <li>Notes are now editable, and the model can rewrite them from
+          an instruction (e.g. "shorten the summary")</li>
+          <li>Export notes as a paginated A4 PDF</li>
+          <li>Adaptive layout for small windows and GNOME Mobile: the
+          meeting list becomes a drawer and the editor is thumb-friendly</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="0.2.0" date="2026-12-05">
       <description>
         <ul>

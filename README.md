@@ -33,6 +33,15 @@ transcribes everything with any **OpenAI-compatible API**, and keeps a
 - GNOME top-bar indicator (KStatusNotifierItem / AppIndicator extension):
   start or stop a meeting from the system menu and watch the elapsed time
   in the bar while recording — no need to keep the window focused.
+- After the meeting, the notes stay **editable**: fix a typo by hand, or
+  ask the model to rewrite the document with an instruction ("merge the
+  action items", "shorten the summary"…). Edits are saved straight back
+  to the Markdown file.
+- **Export as PDF** — the notes render to a clean A4 document through
+  Pango, paginated automatically.
+- **Adaptive UI** for phones and small windows (GNOME Mobile friendly):
+  the meeting list becomes a drawer, the header actions stay reachable,
+  and the editor has a thumb-sized Save bar at the bottom.
 
 ## Requirements
 

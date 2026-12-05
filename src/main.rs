@@ -3,6 +3,7 @@ mod indicator;
 mod llm;
 mod md;
 mod notify;
+mod pdf;
 mod pipewire;
 mod session;
 mod ui;
