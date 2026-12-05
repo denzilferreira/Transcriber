@@ -1,7 +1,7 @@
 //! GTK 4 / libadwaita UI: a notes-first layout.
 //!
 //! Sidebar with meeting history + a prominent record button; the main pane is
-//! a document: live transcript while recording, then notes + transcript.
+//! a document: live draft notes while recording, then the final notes.
 
 use crate::config::{self, Config};
 use crate::llm::{self, Client};
@@ -130,22 +130,6 @@ fn toast(state: &State, msg: &str) {
     state.widgets.toast_overlay.add_toast(t);
 }
 
-fn segment_label(seg: &Segment) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .xalign(0.0)
-        .wrap(true)
-        .selectable(true)
-        .use_markup(true)
-        .build();
-    let markup = format!(
-        "<span size=\"small\" alpha=\"45000\">{}</span>  {}",
-        fmt_ts(seg.start),
-        glib::markup_escape_text(&seg.text)
-    );
-    let _ = label.set_markup(&markup);
-    label
-}
-
 fn css_label(text: &str, classes: &[&str]) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     for c in classes {
@@ -171,6 +155,7 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
+        .title("Transcriber")
         .default_width(1180)
         .default_height(760)
         .build();
@@ -747,14 +732,7 @@ fn show_document(state: &State, meeting: Meeting) {
             &["dim-label"],
         ));
     } else {
-        box_.append(&css_label("This meeting has no transcript.", &["dim-label"]));
-    }
-
-    if !meeting.segments.is_empty() {
-        box_.append(&css_label("Transcript", &["section-head"]));
-        for seg in &meeting.segments {
-            box_.append(&segment_label(seg));
-        }
+        box_.append(&css_label("This meeting has no content.", &["dim-label"]));
     }
 
     clamp.set_child(Some(&box_));
