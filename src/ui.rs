@@ -625,8 +625,11 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
                     .cloned();
                 if let Some(m) = meeting {
                     show_document(&state, m);
-                    // mobile: picking a meeting closes the drawer (HIG)
-                    state.widgets.split.set_collapsed(true);
+                    // mobile: picking a meeting closes the drawer (HIG);
+                    // on desktop the sidebar must stay visible
+                    if state.widgets.window.width() < 600 {
+                        state.widgets.split.set_collapsed(true);
+                    }
                 }
             }
         }),
