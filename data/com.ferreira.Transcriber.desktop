@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Transcriber
+GenericName=Meeting notes
+Comment=Transcribe and summarize meetings from your mic and system audio
+Exec=transcriber
+Icon=com.ferreira.Transcriber
+Terminal=false
+Categories=AudioVideo;
+Keywords=meeting;transcribe;notes;whisper;summary;
+StartupNotify=true
+StartupWMClass=com.ferreira.Transcriber

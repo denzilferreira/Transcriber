@@ -1,0 +1,7 @@
+# Applied to CARGO_HOME inside the Flatpak build sandbox: cargo builds
+# offline against the vendored sources shipped with the sources.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "/run/build/transcriber/vendor"

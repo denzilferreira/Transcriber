@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.ferreira.Transcriber</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Transcriber</name>
+  <summary>Record meetings and get automatic notes</summary>
+  <description>
+    <p>
+      Transcriber records your microphone and whatever your computer plays
+      over PipeWire, transcribes everything through any OpenAI-compatible
+      API, and turns the meeting into Granola-style notes with action items
+      and decisions.
+    </p>
+    <ul>
+      <li>Auto-detected capture: default microphone + the monitor of your
+      default output device — no device pickers, no loopback setup</li>
+      <li>Live draft notes that grow as the meeting proceeds, instead of a
+      scrolling transcript</li>
+      <li>Works with any OpenAI-compatible server (OpenAI, Groq, Ollama, …);
+      transcription and summarization can use different services</li>
+      <li>Notes and transcripts saved as Markdown, browsable in-app;
+      desktop notifications with an elapsed timer</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.ferreira.Transcriber.desktop</launchable>
+  <url type="homepage">https://github.com/ferreira/Transcriber</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-11-29" />
+  </releases>
+</component>

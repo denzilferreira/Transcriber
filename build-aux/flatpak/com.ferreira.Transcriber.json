@@ -1,0 +1,124 @@
+{
+    "app-id": "com.ferreira.Transcriber",
+    "runtime": "org.gnome.Platform",
+    "runtime-version": "50",
+    "sdk": "org.gnome.Sdk",
+    "sdk-extensions": [
+        "org.freedesktop.Sdk.Extension.rust-stable"
+    ],
+    "command": "transcriber",
+    "finish-args": [
+        "--socket=wayland",
+        "--socket=fallback-x11",
+        "--share=network",
+        "--device=dri",
+        "--talk-name=org.freedesktop.Notifications",
+        "--filesystem=xdg-run/pipewire-0",
+        "--filesystem=xdg-run/pipewire-0.lock",
+        "--filesystem=xdg-config/transcriber:create",
+        "--filesystem=xdg-data/transcriber:create"
+    ],
+    "modules": [
+        {
+            "name": "libsndfile",
+            "buildsystem": "autotools",
+            "build-options": {
+                "cflags": "-std=gnu17"
+            },
+            "config-opts": [
+                "--disable-programs",
+                "--disable-docs",
+                "--disable-contrib",
+                "--disable-build-samples"
+            ],
+            "cleanup": [
+                "/include",
+                "*/pkgconfig",
+                "*/*.a",
+                "*.so"
+            ],
+            "sources": [
+                {
+                    "type": "archive",
+                    "url": "https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz",
+                    "sha256": "3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e"
+                }
+            ]
+        },
+        {
+            "name": "pipewire-utils",
+            "buildsystem": "meson",
+            "config-opts": [
+                "-Dpw-cat=enabled",
+                "-Dsession-managers=[]",
+                "-Ddocs=disabled",
+                "-Dman=disabled",
+                "-Dexamples=disabled",
+                "-Dtests=disabled",
+                "-Dinstalled_tests=disabled",
+                "-Dalsa=disabled",
+                "-Dv4l2=disabled",
+                "-Dbluez5=disabled",
+                "-Djack=disabled",
+                "-Dlibpulse=disabled",
+                "-Dgstreamer=disabled",
+                "-Dffmpeg=disabled",
+                "-Davahi=disabled",
+                "-Dselinux=disabled",
+                "-Dsystemd=disabled",
+                "-Dlogind=disabled",
+                "-Dudev=disabled",
+                "-Dreadline=disabled"
+            ],
+            "cleanup": [
+                "/include",
+                "/share/man",
+                "/share/pipewire-0.3",
+                "/var",
+                "*/pkgconfig",
+                "*/*.a",
+                "/lib/lib*.so",
+                "/bin/pipewire"
+            ],
+            "sources": [
+                {
+                    "type": "git",
+                    "url": "https://gitlab.freedesktop.org/pipewire/pipewire.git",
+                    "tag": "1.4.7",
+                    "commit": "1c542e9a0ca4226c9befb08fe9c19170aca3ce95"
+                }
+            ]
+        },
+        {
+            "name": "transcriber",
+            "buildsystem": "simple",
+            "build-options": {
+                "append-path": "/usr/lib/sdk/rust-stable/bin",
+                "env": {
+                    "CARGO_HOME": "/run/build/transcriber/cargo"
+                }
+            },
+            "build-commands": [
+                "mkdir -p $CARGO_HOME",
+                "cp build-aux/vendor-config.toml $CARGO_HOME/config.toml",
+                "cargo build --profile release --locked --offline",
+                "install -Dm755 target/release/transcriber /app/bin/transcriber",
+                "install -Dm644 data/com.ferreira.Transcriber.desktop /app/share/applications/com.ferreira.Transcriber.desktop",
+                "install -Dm644 data/com.ferreira.Transcriber.svg /app/share/icons/hicolor/scalable/apps/com.ferreira.Transcriber.svg",
+                "install -Dm644 data/com.ferreira.Transcriber.metainfo.xml /app/share/metainfo/com.ferreira.Transcriber.metainfo.xml"
+            ],
+            "sources": [
+                {
+                    "type": "dir",
+                    "path": "../..",
+                    "skip": [
+                        "target",
+                        "flatpak-build",
+                        ".flatpak-builder",
+                        ".git"
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,7 @@
+/target
+/flatpak-build
+/.flatpak-builder
+/vendor
+*.src.rpm
+*.raw
+*.err

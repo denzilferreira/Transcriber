@@ -1,0 +1,69 @@
+%global app_id com.ferreira.Transcriber
+
+Name:           transcriber
+Version:        0.1.0
+Release:        1%{?dist}
+Summary:        Meeting transcription and notes for PipeWire
+License:        MIT
+URL:            https://github.com/ferreira/transcriber
+Source0:        %{name}-%{version}.tar.gz
+
+BuildRequires:  cargo
+BuildRequires:  rust
+BuildRequires:  gcc
+BuildRequires:  pkgconf-pkg-config
+BuildRequires:  gtk4-devel
+BuildRequires:  libadwaita-devel
+BuildRequires:  desktop-file-utils
+
+Requires:       pipewire
+Requires:       hicolor-icon-theme
+
+%description
+Records your microphone and whatever your computer plays (through the
+built-in PipeWire sink monitors, auto-detected — no loopback device to
+configure), transcribes everything with any OpenAI-compatible API, and
+keeps a live draft of the meeting notes on screen that grows as the
+meeting proceeds. Notes and transcript are stored as Markdown.
+
+%prep
+%setup -q -n %{name}-%{version}
+
+%build
+# Build against the vendored crates so no network is required.
+export CARGO_HOME="%{_builddir}/cargo"
+mkdir -p "$CARGO_HOME"
+cat > "$CARGO_HOME/config.toml" <<EOF
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "%{_builddir}/%{name}-%{version}/vendor"
+EOF
+cargo build --release --offline --locked %{?_smp_mflags}
+
+%install
+install -Dm755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
+install -Dm644 data/%{app_id}.desktop \
+    %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+install -Dm644 data/%{app_id}.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+install -Dm644 data/%{app_id}.metainfo.xml \
+    %{buildroot}%{_datadir}/metainfo/%{app_id}.metainfo.xml
+
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/%{name}
+%{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+%{_datadir}/metainfo/%{app_id}.metainfo.xml
+
+%changelog
+* Sat Dec 05 2026 ferreira <ferreira@localhost> - 0.1.0-1
+- Live draft notes while recording (no more scrolling transcript)
+- Label-free transcript with echo deduplication; auto-detected devices
+- First RPM package with desktop entry, icon and metainfo
