@@ -1,4 +1,5 @@
 mod config;
+mod indicator;
 mod llm;
 mod md;
 mod notify;

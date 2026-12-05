@@ -30,6 +30,9 @@ transcribes everything with any **OpenAI-compatible API**, and keeps a
   timer update every minute (`12:00 elapsed`), and "Recording stopped —
   <duration> — notes saved: <title>" when the write-up is done. Works on
   the host and inside the Flatpak (notification portal).
+- GNOME top-bar indicator (KStatusNotifierItem / AppIndicator extension):
+  start or stop a meeting from the system menu and watch the elapsed time
+  in the bar while recording — no need to keep the window focused.
 
 ## Requirements
 

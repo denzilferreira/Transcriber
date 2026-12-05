@@ -4,6 +4,7 @@
 //! a document: live draft notes while recording, then the final notes.
 
 use crate::config::{self, Config};
+use crate::indicator;
 use crate::llm::{self, Client};
 use crate::md::md_to_pango;
 use crate::notify::Notifier;
@@ -88,6 +89,7 @@ struct State {
     drafted_len: Rc<Cell<usize>>,
     last_draft: Rc<Cell<i64>>,
     segs: Arc<Mutex<Vec<Segment>>>,
+    indicator: Option<Rc<indicator::IndicatorHandle>>,
 }
 
 impl State {
@@ -307,7 +309,7 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
 
     // ---- shared state
     let (ui_tx, ui_rx) = mpsc::channel::<UiEvent>();
-    let state = State {
+    let mut state = State {
         config,
         widgets: Widgets {
             window: window.clone(),
@@ -345,7 +347,29 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         drafted_len: Rc::new(Cell::new(0)),
         last_draft: Rc::new(Cell::new(0)),
         segs: Arc::new(Mutex::new(Vec::new())),
+        indicator: None,
     };
+
+    // ---- GNOME top-bar indicator (KStatusNotifierItem)
+    if !smoke && !autotest {
+        let (ind_tx, ind_rx) = mpsc::channel::<indicator::IndicatorCmd>();
+        state.indicator = indicator::spawn(ind_tx).map(Rc::new);
+        let ind_rx = Rc::new(RefCell::new(ind_rx));
+        glib::timeout_add_local(
+            std::time::Duration::from_millis(250),
+            glib::clone!(#[strong] state, move || {
+                while let Ok(cmd) = ind_rx.borrow().try_recv() {
+                    let recording = state.recording.get();
+                    match cmd {
+                        indicator::IndicatorCmd::Start if !recording => start_recording(&state),
+                        indicator::IndicatorCmd::Stop if recording => stop_recording(&state),
+                        _ => {}
+                    }
+                }
+                glib::ControlFlow::Continue
+            }),
+        );
+    }
 
     // ---- event pump: drain worker-thread events into the main context
     let ui_rx = Rc::new(RefCell::new(ui_rx));
@@ -526,6 +550,9 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
             if state.recording.get() {
                 let elapsed = now_secs() - state.rec_start.get();
                 state.widgets.live_elapsed.set_text(&fmt_ts(elapsed as f64));
+                if let Some(ind) = &state.indicator {
+                    ind.set_state(true, elapsed);
+                }
                 let mins = elapsed.max(0) as u64 / 60;
                 if mins > state.notify_min.get() {
                     state.notify_min.set(mins);
@@ -925,6 +952,9 @@ fn start_recording(state: &State) {
     *state.chunk_tx.borrow_mut() = Some(tx);
     state.rec_start.set(now);
     state.recording.set(true);
+    if let Some(ind) = &state.indicator {
+        ind.set_state(true, 0);
+    }
     state.widgets.record_btn.set_sensitive(false);
     state.widgets.stack.set_visible_child_name("live");
 
@@ -937,6 +967,9 @@ fn stop_recording(state: &State) {
         return;
     }
     state.recording.set(false);
+    if let Some(ind) = &state.indicator {
+        ind.set_state(false, 0);
+    }
     let duration = (now_secs() - state.rec_start.get()).max(0) as f64;
 
     // Stopping the recorders flushes their final chunks and drops their

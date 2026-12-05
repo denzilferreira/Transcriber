@@ -27,6 +27,18 @@
   <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release type="stable" version="0.2.0" date="2026-12-05">
+      <description>
+        <ul>
+          <li>GNOME top-bar indicator: start or stop a meeting from the
+          system menu and watch the elapsed time while recording</li>
+          <li>Preferences: pick the notes folder visually with a folder
+          chooser instead of typing the path</li>
+          <li>The meeting view now shows just the notes; the transcript
+          stays available in the Markdown file and via the copy button</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="0.1.0" date="2026-12-05">
       <description>
         <p>First release.</p>

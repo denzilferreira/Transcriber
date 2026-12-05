@@ -1,7 +1,7 @@
 %global app_id io.github.denzilferreira.Transcriber
 
 Name:           Transcriber
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Meeting transcription and notes for PipeWire
 License:        Apache-2.0
@@ -63,6 +63,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %changelog
+* Sat Dec 05 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.2.0-1
+- GNOME top-bar indicator: start/stop meetings and watch elapsed time
+- Preferences: folder picker for the notes directory
+- Meeting view shows only the notes; window title is "Transcriber"
+
 * Sat Dec 05 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.1.0-1
 - Live draft notes while recording (no more scrolling transcript)
 - Label-free transcript with echo deduplication; auto-detected devices

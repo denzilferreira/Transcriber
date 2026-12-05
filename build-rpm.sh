@@ -17,6 +17,9 @@ VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 if [ ! -d vendor ]; then
     echo "==> vendoring crates (first time)…"
     cargo vendor vendor > /dev/null
+else
+    # keep the vendor dir in sync with Cargo.lock (new/updated deps)
+    cargo vendor vendor > /dev/null
 fi
 
 TOPDIR="${RPM_TOPDIR:-$HOME/rpmbuild}"
