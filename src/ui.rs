@@ -1131,6 +1131,40 @@ fn open_preferences(state: &State) {
         .title("Save notes in")
         .text(&cfg.notes_dir)
         .build();
+    let notes_pick_btn = gtk::Button::builder()
+        .icon_name("folder-open-symbolic")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Choose a folder…")
+        .build();
+    {
+        let row = notes_dir_row.clone();
+        let parent = state.widgets.window.clone();
+        notes_pick_btn.connect_clicked(move |_| {
+            let row = row.clone();
+            let current = row.text().trim().to_string();
+            let start = if current.is_empty() {
+                config::default_notes_root()
+            } else {
+                std::path::PathBuf::from(current)
+            };
+            let chooser = gtk::FileDialog::builder()
+                .title("Choose where to save notes")
+                .initial_folder(&gio::File::for_path(&start))
+                .build();
+            chooser.select_folder(
+                Some(&parent),
+                None::<&gio::Cancellable>,
+                move |res| {
+                    if let Ok(f) = res {
+                        if let Some(p) = f.path() {
+                            row.set_text(&p.display().to_string());
+                        }
+                    }
+                },
+            );
+        });
+    }
+    notes_dir_row.add_suffix(&notes_pick_btn);
     notes_group.add(&notes_dir_row);
     let notes_page = adw::PreferencesPage::builder()
         .icon_name("folder-symbolic")
