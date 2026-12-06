@@ -73,6 +73,10 @@ struct Widgets {
     doc_edit_btn: gtk::Button,
     doc_ai_btn: gtk::Button,
     doc_more_btn: gtk::MenuButton,
+    doc_pdf_btn: gtk::Button,
+    doc_copy_btn: gtk::Button,
+    doc_open_btn: gtk::Button,
+    doc_delete_btn: gtk::Button,
     doc_title: gtk::Label,
     doc_body_title: gtk::Label,
     split: adw::OverlaySplitView,
@@ -311,32 +315,45 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         .icon_name("document-edit-symbolic")
         .tooltip_text("Edit notes")
         .build();
-    // Secondary actions live in an overflow menu (GNOME mobile HIG: keep the
-    // header minimal, use labeled rows for touch).
-    let mk_more_item = |icon: &str, label: &str, destructive: bool| {
+    let doc_pdf_btn = gtk::Button::builder()
+        .icon_name("document-send-symbolic")
+        .tooltip_text("Export as PDF")
+        .build();
+    let doc_copy_btn = gtk::Button::builder()
+        .icon_name("edit-copy-symbolic")
+        .tooltip_text("Copy transcript")
+        .build();
+    let doc_open_btn = gtk::Button::builder()
+        .icon_name("folder-open-symbolic")
+        .tooltip_text("Open folder")
+        .build();
+    let doc_delete_btn = gtk::Button::builder()
+        .icon_name("user-trash-symbolic")
+        .tooltip_text("Delete meeting")
+        .css_classes(["destructive-action"])
+        .build();
+    // On narrow screens the secondary actions collapse into a labeled
+    // overflow menu (GNOME mobile HIG); delete stays directly reachable.
+    let mk_more_item = |icon: &str, label: &str| {
         let b = gtk::Button::builder()
             .icon_name(icon)
             .label(label)
             .halign(gtk::Align::Fill)
             .css_classes(["flat"])
             .build();
-        if destructive {
-            b.add_css_class("destructive-action");
-        }
         b.child()
             .and_downcast::<gtk::Box>()
             .map(|box_| box_.set_spacing(10));
         b
     };
-    let more_pdf_btn = mk_more_item("document-send-symbolic", "Export as PDF", false);
-    let more_copy_btn = mk_more_item("edit-copy-symbolic", "Copy transcript", false);
-    let more_open_btn = mk_more_item("folder-open-symbolic", "Open folder", false);
-    let more_delete_btn = mk_more_item("user-trash-symbolic", "Delete meeting", true);
+    let more_pdf_btn = mk_more_item("document-send-symbolic", "Export as PDF");
+    let more_copy_btn = mk_more_item("edit-copy-symbolic", "Copy transcript");
+    let more_open_btn = mk_more_item("folder-open-symbolic", "Open folder");
     let more_list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["menu"])
         .build();
-    for b in [&more_pdf_btn, &more_copy_btn, &more_open_btn, &more_delete_btn] {
+    for b in [&more_pdf_btn, &more_copy_btn, &more_open_btn] {
         let row = gtk::ListBoxRow::builder().child(b).build();
         row.add_css_class("flat");
         more_list.append(&row);
@@ -346,8 +363,13 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         .icon_name("view-more-symbolic")
         .popover(&more_pop)
         .build();
+    doc_more_btn.set_visible(false);
     doc_header.pack_start(&doc_sidebar_btn);
     doc_header.pack_end(&doc_more_btn);
+    doc_header.pack_end(&doc_delete_btn);
+    doc_header.pack_end(&doc_open_btn);
+    doc_header.pack_end(&doc_copy_btn);
+    doc_header.pack_end(&doc_pdf_btn);
     doc_header.pack_end(&doc_ai_btn);
     doc_header.pack_end(&doc_edit_btn);
     doc_toolbar.add_top_bar(&doc_header);
@@ -446,6 +468,11 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     bp_narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
     bp_narrow.add_setter(&sidebar_close_btn, "visible", Some(&true.to_value()));
     bp_narrow.add_setter(&doc_body_title, "visible", Some(&true.to_value()));
+    // secondary header actions fold into the ⋮ menu; delete stays reachable
+    bp_narrow.add_setter(&doc_pdf_btn, "visible", Some(&false.to_value()));
+    bp_narrow.add_setter(&doc_copy_btn, "visible", Some(&false.to_value()));
+    bp_narrow.add_setter(&doc_open_btn, "visible", Some(&false.to_value()));
+    bp_narrow.add_setter(&doc_more_btn, "visible", Some(&true.to_value()));
     // audio level meters are the first thing to go on a small screen
     bp_narrow.add_setter(&levels_box, "visible", Some(&false.to_value()));
     window.add_breakpoint(bp_narrow);
@@ -501,6 +528,10 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
             doc_edit_btn,
             doc_ai_btn,
             doc_more_btn,
+            doc_pdf_btn,
+            doc_copy_btn,
+            doc_open_btn,
+            doc_delete_btn,
             doc_title,
             doc_body_title,
             split: split.clone(),
@@ -658,56 +689,40 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     let pop = more_pop.clone();
     more_copy_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
         pop.popdown();
-        let Some(m) = state.doc_meeting.borrow().clone() else { return };
-        let text = if !m.segments.is_empty() {
-            m.transcript_text()
-        } else {
-            m.notes.clone()
-        };
-        state.widgets.window.clipboard().set_text(&text);
-        toast(&state, "Copied to clipboard.");
+        do_copy_transcript(&state);
+    }));
+    state
+        .widgets
+        .doc_copy_btn
+        .connect_clicked(glib::clone!(#[strong] state, move |_| {
+        do_copy_transcript(&state)
     }));
     let pop = more_pop.clone();
     more_open_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
         pop.popdown();
-        let Some(Some(folder)) = state.doc_meeting.borrow().as_ref().map(|m| m.folder.clone())
-        else {
-            return;
-        };
-        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
-        launcher.launch(Some(&state.widgets.window), gio::Cancellable::NONE, |_res| {});
+        do_open_folder(&state);
     }));
-    let pop = more_pop.clone();
-    more_delete_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
-        pop.popdown();
-        let Some(m) = state.doc_meeting.borrow().clone() else { return };
-        let dialog = adw::MessageDialog::builder()
-            .transient_for(&state.widgets.window)
-            .modal(true)
-            .heading("Delete this meeting?")
-            .body("The notes and transcript will be permanently removed.")
-            .build();
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("delete", "Delete");
-        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-        dialog.connect_response(
-            None,
-            glib::clone!(#[strong] state, move |_, resp| {
-                if resp == "delete" {
-                    session::delete_meeting(&m);
-                    state.doc_meeting.replace(None);
-                    state.widgets.stack.set_visible_child_name("empty");
-                    refresh_meetings(&state);
-                }
-            }),
-        );
-        dialog.present();
+    state
+        .widgets
+        .doc_open_btn
+        .connect_clicked(glib::clone!(#[strong] state, move |_| {
+        do_open_folder(&state)
+    }));
+    state
+        .widgets
+        .doc_delete_btn
+        .connect_clicked(glib::clone!(#[strong] state, move |_| {
+        do_delete_meeting(&state)
     }));
 
     // ---- notes: manual editing
     let set_doc_actions_sensitive = |state: &State, on: bool| {
         state.widgets.doc_edit_btn.set_sensitive(on);
         state.widgets.doc_ai_btn.set_sensitive(on);
+        state.widgets.doc_pdf_btn.set_sensitive(on);
+        state.widgets.doc_copy_btn.set_sensitive(on);
+        state.widgets.doc_open_btn.set_sensitive(on);
+        state.widgets.doc_delete_btn.set_sensitive(on);
         state.widgets.doc_more_btn.set_sensitive(on);
     };
     state
@@ -801,31 +816,13 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     let pop = more_pop.clone();
     more_pdf_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
         pop.popdown();
-        let Some(m) = state.doc_meeting.borrow().clone() else { return };
-        if m.notes.is_empty() {
-            toast(&state, "There are no notes to export.");
-            return;
-        }
-        let chooser = gtk::FileDialog::builder()
-            .title("Export notes as PDF")
-            .initial_name(format!("{}.pdf", pdf::sanitize_filename(&m.display_title())))
-            .build();
-        let notes = m.notes.clone();
-        chooser.save(Some(&state.widgets.window), None::<&gio::Cancellable>, {
-            let state = state.clone();
-            move |res| match res {
-                Ok(file) => {
-                    let path = file
-                        .path()
-                        .unwrap_or_else(|| std::path::PathBuf::from("meeting-notes.pdf"));
-                    match pdf::notes_to_pdf(&notes, &path) {
-                        Ok(()) => toast(&state, &format!("Exported {}", path.display())),
-                        Err(e) => toast(&state, &format!("PDF export failed: {e}")),
-                    }
-                }
-                Err(_) => {} // user cancelled
-            }
-        });
+        do_export_pdf(&state);
+    }));
+    state
+        .widgets
+        .doc_pdf_btn
+        .connect_clicked(glib::clone!(#[strong] state, move |_| {
+        do_export_pdf(&state)
     }));
 
     // ---- window actions
@@ -1090,6 +1087,10 @@ fn show_document(state: &State, meeting: Meeting) {
     state.widgets.doc_content.set_visible_child_name("view");
     state.widgets.doc_edit_bar.set_visible(false);
     state.widgets.doc_edit_btn.set_sensitive(true);
+    state.widgets.doc_pdf_btn.set_sensitive(true);
+    state.widgets.doc_copy_btn.set_sensitive(true);
+    state.widgets.doc_open_btn.set_sensitive(true);
+    state.widgets.doc_delete_btn.set_sensitive(true);
     state.widgets.doc_more_btn.set_sensitive(true);
     if !state.ai_busy.get() {
         state.widgets.doc_ai_btn.set_sensitive(true);
@@ -1143,6 +1144,79 @@ fn show_document(state: &State, meeting: Meeting) {
     state.widgets.doc_scroller.set_child(Some(&clamp));
     *state.doc_meeting.borrow_mut() = Some(meeting);
     state.widgets.stack.set_visible_child_name("doc");
+}
+
+/// Document actions shared by the header buttons and the overflow menu.
+fn do_copy_transcript(state: &State) {
+    let Some(m) = state.doc_meeting.borrow().clone() else { return };
+    let text = if !m.segments.is_empty() {
+        m.transcript_text()
+    } else {
+        m.notes.clone()
+    };
+    state.widgets.window.clipboard().set_text(&text);
+    toast(state, "Copied to clipboard.");
+}
+
+fn do_open_folder(state: &State) {
+    let Some(Some(folder)) = state.doc_meeting.borrow().as_ref().map(|m| m.folder.clone()) else {
+        return;
+    };
+    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&folder)));
+    launcher.launch(Some(&state.widgets.window), gio::Cancellable::NONE, |_res| {});
+}
+
+fn do_delete_meeting(state: &State) {
+    let Some(m) = state.doc_meeting.borrow().clone() else { return };
+    let dialog = adw::MessageDialog::builder()
+        .transient_for(&state.widgets.window)
+        .modal(true)
+        .heading("Delete this meeting?")
+        .body("The notes and transcript will be permanently removed.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("delete", "Delete");
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    dialog.connect_response(
+        None,
+        glib::clone!(#[strong] state, move |_, resp| {
+            if resp == "delete" {
+                session::delete_meeting(&m);
+                state.doc_meeting.replace(None);
+                state.widgets.stack.set_visible_child_name("empty");
+                refresh_meetings(&state);
+            }
+        }),
+    );
+    dialog.present();
+}
+
+fn do_export_pdf(state: &State) {
+    let Some(m) = state.doc_meeting.borrow().clone() else { return };
+    if m.notes.is_empty() {
+        toast(state, "There are no notes to export.");
+        return;
+    }
+    let chooser = gtk::FileDialog::builder()
+        .title("Export notes as PDF")
+        .initial_name(format!("{}.pdf", pdf::sanitize_filename(&m.display_title())))
+        .build();
+    let notes = m.notes.clone();
+    chooser.save(Some(&state.widgets.window), None::<&gio::Cancellable>, {
+        let state = state.clone();
+        move |res| match res {
+            Ok(file) => {
+                let path = file
+                    .path()
+                    .unwrap_or_else(|| std::path::PathBuf::from("meeting-notes.pdf"));
+                match pdf::notes_to_pdf(&notes, &path) {
+                    Ok(()) => toast(&state, &format!("Exported {}", path.display())),
+                    Err(e) => toast(&state, &format!("PDF export failed: {e}")),
+                }
+            }
+            Err(_) => {} // user cancelled
+        }
+    });
 }
 
 /// Persist edited notes for a meeting and re-render the document page.
