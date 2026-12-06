@@ -1,7 +1,7 @@
 %global app_id io.github.denzilferreira.Transcriber
 
 Name:           Transcriber
-Version:        0.3.1
+Version:        0.3.2
 Release:        1%{?dist}
 Summary:        Meeting transcription and notes for PipeWire
 License:        Apache-2.0
