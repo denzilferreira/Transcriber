@@ -58,7 +58,7 @@ impl Client {
     pub fn transcribe(&self, wav: &[u8], model: &str, language: &str) -> Result<String, String> {
         let mut fields = vec![
             ("model", model.to_string()),
-            ("response_format", "text".to_string()),
+            ("response_format", "json".to_string()),
         ];
         if !language.is_empty() {
             fields.push(("language", language.to_string()));
