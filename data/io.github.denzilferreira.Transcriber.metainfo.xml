@@ -27,6 +27,16 @@
   <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release type="stable" version="0.3.1" date="2026-12-06">
+      <description>
+        <ul>
+          <li>The document header keeps its full action row on desktop</li>
+          <li>Delete stays directly reachable on mobile; the other
+          secondary actions move into the overflow menu only on
+          narrow screens</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="0.3.0" date="2026-12-06">
       <description>
         <ul>
