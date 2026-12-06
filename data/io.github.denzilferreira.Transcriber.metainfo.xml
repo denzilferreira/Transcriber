@@ -27,6 +27,15 @@
   <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release type="stable" version="0.3.2" date="2026-12-06">
+      <description>
+        <ul>
+          <li>Transcription requests now send response_format=json,
+          which llama-server and other OpenAI-compatible servers
+          require (thanks to James Vasile)</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="0.3.1" date="2026-12-06">
       <description>
         <ul>

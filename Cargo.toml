@@ -1,6 +1,6 @@
 [package]
 name = "transcriber"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 description = "Meeting transcription and notes for Linux: PipeWire capture + OpenAI-compatible API"
 license = "Apache-2.0"

@@ -1104,6 +1104,11 @@ fn show_document(state: &State, meeting: Meeting) {
         .build();
     let box_ = gtk::Box::new(gtk::Orientation::Vertical, 10);
 
+    // the body title is a persistent widget reused across documents;
+    // detach it from the previous one first
+    if state.widgets.doc_body_title.parent().is_some() {
+        state.widgets.doc_body_title.unparent();
+    }
     state.widgets.doc_body_title.set_text(&meeting.display_title());
     box_.append(&state.widgets.doc_body_title);
 

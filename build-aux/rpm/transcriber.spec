@@ -65,6 +65,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %changelog
+* Sun Dec 06 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.3.2-1
+- Transcription requests now send response_format=json, which llama-server
+  and other OpenAI-compatible servers require (thanks to James Vasile)
+
 * Sun Dec 06 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.3.1-1
 - Document header keeps its full action row on desktop
 - Delete stays directly reachable on mobile; other secondary actions

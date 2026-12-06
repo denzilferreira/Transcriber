@@ -1505,7 +1505,7 @@ dependencies = [
 
 [[package]]
 name = "transcriber"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "cairo-rs",
  "gtk4",
