@@ -6,3 +6,4 @@
 *.raw
 *.err
 /result
+/flake.lock
