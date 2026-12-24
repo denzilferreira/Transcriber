@@ -27,6 +27,13 @@
   <url type="homepage">https://github.com/denzilferreira/Transcriber</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release type="stable" version="0.3.3" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Copy button now copies the summary notes instead of the transcript</li>
+        </ul>
+      </description>
+    </release>
     <release type="stable" version="0.3.2" date="2026-12-06">
       <description>
         <ul>

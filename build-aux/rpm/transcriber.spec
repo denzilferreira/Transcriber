@@ -1,7 +1,7 @@
 %global app_id io.github.denzilferreira.Transcriber
 
 Name:           Transcriber
-Version:        0.3.2
+Version:        0.3.3
 Release:        1%{?dist}
 Summary:        Meeting transcription and notes for PipeWire
 License:        Apache-2.0
@@ -65,6 +65,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/metainfo/%{app_id}.metainfo.xml
 
 %changelog
+* Thu Dec 24 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.3.3-1
+- Copy button now copies the summary notes instead of the transcript
+
 * Sun Dec 06 2026 Denzil Ferreira <denzilferreira@users.noreply.github.com> - 0.3.2-1
 - Transcription requests now send response_format=json, which llama-server
   and other OpenAI-compatible servers require (thanks to James Vasile)

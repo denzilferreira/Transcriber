@@ -321,7 +321,7 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         .build();
     let doc_copy_btn = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
-        .tooltip_text("Copy transcript")
+        .tooltip_text("Copy notes")
         .build();
     let doc_open_btn = gtk::Button::builder()
         .icon_name("folder-open-symbolic")
@@ -347,7 +347,7 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
         b
     };
     let more_pdf_btn = mk_more_item("document-send-symbolic", "Export as PDF");
-    let more_copy_btn = mk_more_item("edit-copy-symbolic", "Copy transcript");
+    let more_copy_btn = mk_more_item("edit-copy-symbolic", "Copy notes");
     let more_open_btn = mk_more_item("folder-open-symbolic", "Open folder");
     let more_list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -689,13 +689,13 @@ pub fn build_ui(app: &adw::Application, smoke: bool, autotest: bool) {
     let pop = more_pop.clone();
     more_copy_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
         pop.popdown();
-        do_copy_transcript(&state);
+        do_copy_notes(&state);
     }));
     state
         .widgets
         .doc_copy_btn
         .connect_clicked(glib::clone!(#[strong] state, move |_| {
-        do_copy_transcript(&state)
+        do_copy_notes(&state)
     }));
     let pop = more_pop.clone();
     more_open_btn.connect_clicked(glib::clone!(#[strong] state, move |_| {
@@ -1152,15 +1152,10 @@ fn show_document(state: &State, meeting: Meeting) {
 }
 
 /// Document actions shared by the header buttons and the overflow menu.
-fn do_copy_transcript(state: &State) {
+fn do_copy_notes(state: &State) {
     let Some(m) = state.doc_meeting.borrow().clone() else { return };
-    let text = if !m.segments.is_empty() {
-        m.transcript_text()
-    } else {
-        m.notes.clone()
-    };
-    state.widgets.window.clipboard().set_text(&text);
-    toast(state, "Copied to clipboard.");
+    state.widgets.window.clipboard().set_text(&m.notes);
+    toast(state, "Copied notes to clipboard.");
 }
 
 fn do_open_folder(state: &State) {

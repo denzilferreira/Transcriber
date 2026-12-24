@@ -38,7 +38,7 @@ pub fn add_segment_to(segments: &mut Vec<Segment>, seg: Segment) {
     segments.sort_by(|a, b| a.start.total_cmp(&b.start));
 }
 
-/// Plain-text rendering used for prompts and the clipboard.
+/// Plain-text rendering used for prompts.
 pub fn transcript_of(segments: &[Segment]) -> String {
     segments
         .iter()
@@ -85,15 +85,6 @@ fn fmt_when(ts: f64, long: bool) -> String {
 }
 
 impl Meeting {
-
-    pub fn transcript_text(&self) -> String {
-        self.segments
-            .iter()
-            .map(|s| format!("[{}] {}", fmt_ts(s.start), s.text))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
     fn transcript_markdown(&self) -> String {
         let mut out = format!("# {}\n\n", self.display_title());
         for s in &self.segments {
